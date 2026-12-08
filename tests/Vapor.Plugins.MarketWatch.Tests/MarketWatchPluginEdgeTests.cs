@@ -279,6 +279,11 @@ public sealed class MarketWatchPluginEdgeTests
 		};
 		await using var plugin = new MarketWatchPlugin(client, new HttpClient(new ThrowingHandler()));
 		await plugin.InitializeAsync(new StubPluginContext(plugin.Info, new StubServiceProvider(), config), CancellationToken.None);
+		// InitializeAsync starts the poll loop, whose first tick runs immediately on
+		// the thread pool; it would race the manual PollOnceAsync calls below for the
+		// store and could record a second alert. Stop it while the store is still
+		// empty (same seam as PollOnce_LoggerSuppressed, the sibling test).
+		await plugin.StopLoopForTestsAsync();
 
 		await ExecuteAsync(plugin, "market_watch_add", new Dictionary<string, object?> { ["app_id"] = "570" });
 		await plugin.PollOnceAsync(CancellationToken.None); // baseline
