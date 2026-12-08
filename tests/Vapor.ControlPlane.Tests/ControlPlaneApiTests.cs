@@ -363,7 +363,18 @@ public sealed class ControlPlaneApiTests
 			HttpCompletionOption.ResponseHeadersRead);
 		Assert.Equal(HttpStatusCode.Forbidden, otherAgentResponse.StatusCode);
 
-		Assert.Equal(0, factory.Services.GetRequiredService<AuthChallengeOutbox>().Count);
+		// The endpoint writes the replay before it acknowledges the outbox entry
+		// (at-least-once delivery: a stream that dies right after the write must be
+		// able to receive the code again), so the replay line reaching this reader is
+		// not proof that Acknowledge already ran. Poll the outbox with a bounded wait
+		// instead of one immediate assertion (flake: CI 47980759091, 2026-12-08).
+		AuthChallengeOutbox outbox = factory.Services.GetRequiredService<AuthChallengeOutbox>();
+		DateTimeOffset acknowledgeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+		while (outbox.Count != 0 && DateTimeOffset.UtcNow < acknowledgeDeadline)
+		{
+			await Task.Delay(10);
+		}
+		Assert.Equal(0, outbox.Count);
 	}
 
 	private static TestFactory CreateFactory()
