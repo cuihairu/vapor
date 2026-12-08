@@ -161,8 +161,19 @@ public sealed class CapacityProfileBenchmarks
 				}
 			});
 
-			// let the subscription register before the burst starts
-			await Task.Delay(100, cts.Token);
+			// The subscriber channel registers synchronously inside Subscribe (the
+			// GetOrAdd/TryAdd run before its first await), so once the drain delegate
+			// is scheduled SubscriberCount reflects it. Wait on that signal rather than
+			// a fixed delay: under a loaded coverage runner the Task.Run delegate can
+			// miss a fixed 100ms head start, Publish then finds no subscribers and
+			// drops the whole burst, and drain.WaitAsync times out — the flake this
+			// replaces (2026-12-08 ci run 47989828954, EventBroker_BurstDrainProfile).
+			var sw = Stopwatch.StartNew();
+			while (broker.SubscriberCount < 1 && sw.Elapsed < TimeSpan.FromSeconds(30))
+			{
+				await Task.Delay(5, cts.Token);
+			}
+			Assert.True(broker.SubscriberCount >= 1, "subscriber did not register before the burst");
 
 			var publishSw = Stopwatch.StartNew();
 			for (int i = 0; i < scale; i++)
