@@ -18,6 +18,10 @@ on:
       - '.gitignore'
       - '*.svg'
       - '.editorconfig'
+  # Manual re-trigger for doc-only fixes: docs/** is path-ignored above, so a
+  # dependency-table sync commit never fires the push trigger and the previous
+  # red format job stays unverifiable (2026-12-08, run 47645123913).
+  workflow_dispatch:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
